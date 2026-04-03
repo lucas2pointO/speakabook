@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EPUB 转语音</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{--bg:#f0f2f8;--surface:#fff;--surface-hover:#f8f9fc;--primary:#5b6af0;--primary-dark:#4a58e0;--primary-light:#eef0ff;--accent:#f0a500;--text:#1a1d2e;--text-sec:#5a6178;--text-mut:#9098b4;--border:#e2e6f0;--ssm:0 1px 3px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);--smd:0 4px 12px rgba(0,0,0,.08);--r:14px;--rs:8px;}
+body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;-webkit-font-smoothing:antialiased;}
+
+.navbar{background:rgba(255,255,255,.93);border-bottom:1px solid var(--border);padding:0 28px;height:60px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:200;backdrop-filter:blur(20px);}
+.navbar-brand{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;color:var(--text);letter-spacing:-.3px;}
+.navbar-brand .icon{width:34px;height:34px;background:linear-gradient(135deg,var(--primary),#7c8af8);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;}
+.lang-badge{display:none;align-items:center;gap:4px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;}
+.lang-badge.zh{background:#fee2e2;color:#dc2626;}.lang-badge.en{background:#dbeafe;color:#2563eb;}.lang-badge.mixed{background:#fef3c7;color:#d97706;}
+
+.main-layout{display:flex;max-width:1440px;margin:0 auto;padding:24px 28px;gap:20px;min-height:calc(100vh - 60px);}
+.card{background:var(--surface);border-radius:var(--r);box-shadow:var(--ssm);border:1px solid var(--border);overflow:hidden;}
+.card-header{padding:15px 20px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.card-title{font-size:11px;font-weight:600;color:var(--text-sec);text-transform:uppercase;letter-spacing:.6px;}
+.card-body{padding:16px 20px;}
+
+.sidebar{width:270px;flex-shrink:0;display:flex;flex-direction:column;gap:16px;}
+.book-cover{width:50px;height:66px;background:linear-gradient(135deg,#e8eaff,#d0d4f7);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;}
+.book-meta-row{display:flex;align-items:flex-start;gap:11px;margin-bottom:14px;}
+.book-title{font-size:14px;font-weight:700;color:var(--text);margin-bottom:3px;}
+.book-author{font-size:12px;color:var(--text-sec);}
+.book-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
+.book-stat{background:var(--primary-light);border-radius:var(--rs);padding:8px 5px;text-align:center;}
+.book-stat .val{font-size:14px;font-weight:700;color:var(--primary);}
+.book-stat .lbl{font-size:10px;color:var(--text-mut);margin-top:2px;text-transform:uppercase;}
+
+.toc-card{flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0;max-height:52vh;}
+.toc-card .card-body{padding:0;flex:1;overflow-y:auto;}
+.toc-item{display:flex;align-items:center;gap:8px;padding:8px 14px;cursor:pointer;transition:background .15s;border-left:3px solid transparent;}
+.toc-item:hover{background:var(--surface-hover);}
+.toc-item.active{background:var(--primary-light);border-left-color:var(--primary);}
+.toc-num{width:22px;height:22px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:var(--text-mut);flex-shrink:0;transition:all .15s;}
+.toc-item.active .toc-num{background:var(--primary);color:#fff;}
+.toc-title{flex:1;font-size:12px;color:var(--text-sec);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.toc-item.active .toc-title{color:var(--primary);font-weight:500;}
+.toc-chars{font-size:10px;color:var(--text-mut);flex-shrink:0;}
+.reupload-btn{display:flex;align-items:center;justify-content:center;gap:7px;padding:10px;border:1.5px dashed var(--border);border-radius:var(--rs);cursor:pointer;font-size:13px;color:var(--text-sec);transition:all .2s;background:transparent;width:100%;}
+.reupload-btn:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-light);}
+#reuploadInput{display:none;}
+
+.reader-section{flex:1;min-width:0;display:flex;flex-direction:column;gap:16px;}
+.player-bar{background:var(--surface);border-radius:var(--r);box-shadow:var(--ssm);border:1px solid var(--border);padding:10px 16px;display:flex;align-items:center;gap:12px;}
+.player-btn{width:36px;height:36px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:14px;transition:all .15s;flex-shrink:0;}
+.player-btn-play{background:var(--primary);color:#fff;width:42px;height:42px;font-size:16px;}
+.player-btn-play:hover{background:var(--primary-dark);transform:scale(1.05);}
+.player-btn:disabled{opacity:.4;cursor:not-allowed;transform:none;}
+.player-nav{display:flex;gap:3px;}
+.player-nav-btn{width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text-sec);font-size:11px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .15s;}
+.player-nav-btn:hover:not(:disabled){background:var(--surface-hover);color:var(--text);}
+.player-nav-btn:disabled{opacity:.3;cursor:not-allowed;}
+.player-info{flex:1;min-width:0;}
+.player-chapter{font-size:11px;color:var(--text-mut);margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.player-sentence{font-size:12px;color:var(--text-sec);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.player-progress{height:2px;background:var(--border);border-radius:2px;margin-top:5px;}
+.player-progress-fill{height:100%;background:var(--primary);border-radius:2px;transition:width .3s;width:0;}
+.player-loading{display:none;align-items:center;gap:5px;font-size:11px;color:var(--text-mut);}
+.player-loading.active{display:flex;}
+.spinner{width:11px;height:11px;border:1.5px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:spin .7s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+
+.reader-card{flex:1;min-height:0;background:var(--surface);border-radius:var(--r);box-shadow:var(--ssm);border:1px solid var(--border);overflow:hidden;display:flex;flex-direction:column;}
+.reader-toolbar{padding:11px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-shrink:0;}
+.reader-title{font-size:15px;font-weight:700;color:var(--text);letter-spacing:-.2px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.reader-action-btn{padding:4px 9px;border-radius:var(--rs);border:1px solid var(--border);background:var(--surface);font-size:11px;color:var(--text-sec);cursor:pointer;display:flex;align-items:center;gap:3px;transition:all .15s;}
+.reader-action-btn:hover{background:var(--surface-hover);}
+.reader-content{flex:1;overflow-y:auto;padding:26px 30px;line-height:1.9;font-size:15px;color:#2a2d3e;max-height:65vh;}
+.reader-placeholder{text-align:center;padding:80px 40px;color:var(--text-mut);}
+.reader-placeholder .icon{font-size:44px;margin-bottom:12px;opacity:.5;}
+.reader-placeholder p{font-size:14px;}.reader-placeholder .sub{font-size:12px;margin-top:8px;}
+.para{margin-bottom:.9em;cursor:pointer;padding:3px 7px;border-radius:6px;transition:background .15s;display:block;}
+.para:hover{background:var(--surface-hover);}
+.para.playing{background:var(--primary-light);border-left:3px solid var(--primary);}
+.para strong{color:var(--text);font-weight:600;}
+.para em{font-style:italic;color:#4a4d5e;}
+
+.right-panel{width:300px;flex-shrink:0;display:flex;flex-direction:column;gap:16px;}
+.voice-select{width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:var(--rs);font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);cursor:pointer;margin-bottom:8px;}
+.voice-select:focus{outline:none;border-color:var(--primary);}
+.voice-test-btn{width:100%;font-size:12px;padding:6px 12px;background:var(--bg);border:1px solid var(--border);border-radius:var(--rs);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px;transition:all .2s;margin-bottom:12px;}
+.voice-test-btn:hover:not(:disabled){background:var(--surface-hover);border-color:var(--primary);color:var(--primary);}
+.voice-test-btn:disabled{opacity:.5;cursor:not-allowed;background-color:#e2e6f0;color:#9098b4;border-color:#e2e6f0;}
+.btn-loading{display:none;align-items:center;gap:5px;}
+.option-label{font-size:11px;font-weight:600;color:var(--text-sec);margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px;}
+.speed-row{display:flex;align-items:center;gap:10px;}
+.speed-range{flex:1;accent-color:var(--primary);}
+.speed-val{font-size:14px;font-weight:700;color:var(--primary);min-width:32px;text-align:right;}
+
+.mode-tabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg);border-radius:var(--rs);padding:3px;margin-bottom:12px;gap:3px;}
+.mode-tab{padding:6px 4px;border-radius:6px;text-align:center;font-size:12px;font-weight:500;cursor:pointer;transition:all .2s;color:var(--text-mut);}
+.mode-tab.active{background:var(--surface);color:var(--primary);font-weight:600;box-shadow:var(--ssm);}
+.range-section{display:none;}
+.range-section.active{display:block;}
+.range-row{display:flex;gap:6px;align-items:center;margin-bottom:9px;}
+.range-row label{font-size:12px;color:var(--text-mut);flex-shrink:0;}
+.range-row select,.range-row input{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--border);border-radius:var(--rs);font-size:13px;font-family:inherit;background:var(--surface);}
+.range-row select:focus,.range-row input:focus{outline:none;border-color:var(--primary);}
+.export-summary{background:var(--primary-light);border-radius:var(--rs);padding:10px;margin-bottom:11px;}
+.export-summary .row{display:flex;justify-content:space-between;margin-bottom:2px;font-size:12px;}
+.export-summary .row:last-child{margin-bottom:0;}
+.export-summary .lbl{color:var(--text-mut);}
+.export-summary .val{font-weight:600;color:var(--text);}
+.export-summary .val.highlight{color:var(--primary);}
+.generate-btn{width:100%;padding:11px;background:linear-gradient(135deg,var(--primary),#6e7af0);color:#fff;border:none;border-radius:var(--rs);font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:all .2s;box-shadow:0 4px 12px rgba(91,106,240,.3);}
+.generate-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 6px 16px rgba(91,106,240,.4);}
+.generate-btn:disabled{opacity:.6;cursor:not-allowed;transform:none;}
+.progress-section{margin-top:9px;display:none;}
+.progress-section.active{display:block;}
+.progress-bar{height:3px;background:var(--border);border-radius:2px;overflow:hidden;}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--primary),#6e7af0);border-radius:2px;transition:width .3s;}
+.progress-info{display:flex;justify-content:space-between;font-size:11px;color:var(--text-mut);margin-top:4px;}
+.download-hint{font-size:11px;color:var(--text-mut);text-align:center;margin-top:8px;}
+.history-item{display:flex;align-items:center;justify-content:space-between;padding:6px 8px;border-radius:var(--rs);background:var(--bg);margin-bottom:5px;gap:8px;}
+.history-info{flex:1;min-width:0;}
+.history-range{font-size:12px;font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.history-meta{font-size:10px;color:var(--text-mut);margin-top:1px;}
+.history-download{padding:3px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);font-size:11px;color:var(--text-sec);cursor:pointer;flex-shrink:0;transition:all .15s;}
+.history-download:hover{border-color:var(--primary);color:var(--primary);}
+.alert{padding:9px 12px;border-radius:var(--rs);font-size:12px;margin-bottom:8px;}
+.alert-error{background:#fef2f2;color:#dc2626;border:1px solid #fecaca;}
+.alert-success{background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;}
+
+.upload-page{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 60px);padding:40px 20px;}
+.upload-hero{max-width:480px;width:100%;}
+.upload-hero .card{padding:30px 34px;}
+.upload-hero h2{font-size:21px;font-weight:700;color:var(--text);margin-bottom:6px;letter-spacing:-.3px;}
+.upload-hero .sub{font-size:13px;color:var(--text-sec);margin-bottom:22px;}
+.upload-zone{border:2px dashed var(--border);border-radius:var(--r);padding:42px 26px;text-align:center;cursor:pointer;transition:all .2s;margin-bottom:14px;}
+.upload-zone:hover,.upload-zone.dragover{border-color:var(--primary);background:var(--primary-light);}
+.upload-zone .icon{font-size:38px;margin-bottom:10px;}
+.upload-zone p{font-size:14px;color:var(--text);margin-bottom:3px;font-weight:500;}
+.upload-zone .hint{font-size:11px;color:var(--text-mut);}
+#fileInput{display:none;}
+.feature-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:6px;}
+.feature-item{background:var(--bg);border-radius:var(--rs);padding:12px 13px;display:flex;align-items:flex-start;gap:8px;}
+.feature-item .emoji{font-size:17px;}
+.feature-item .label{font-size:12px;font-weight:600;color:var(--text);margin-bottom:1px;}
+.feature-item .desc{font-size:10px;color:var(--text-mut);}
+
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+::-webkit-scrollbar-thumb:hover{background:var(--text-mut);}
+
+@media(max-width:1080px){.main-layout{flex-direction:column;}.sidebar,.right-panel{width:100%;}.reader-card{min-height:380px;}}
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+    <div class="navbar-brand"><div class="icon">📖</div><span>EPUB 转语音</span></div>
+    <div class="navbar-actions">
+        <span class="lang-badge" id="langBadge"><span id="langIcon"></span><span id="langText"></span></span>
+    </div>
+</nav>
+
+<div class="upload-page" id="uploadPage">
+    <div class="upload-hero">
+        <div class="card">
+            <h2>📚 上传电子书</h2>
+            <p class="sub">支持 EPUB 格式，自动识别语言，可选章节导出为高质量 MP3</p>
+            <div class="upload-zone" id="uploadZone">
+                <div class="icon">📤</div>
+                <p>点击或拖拽上传 EPUB 文件</p>
+                <div class="hint">支持 .epub 格式，最大 50MB</div>
+            </div>
+            <input type="file" id="fileInput" accept=".epub,.pdf,.docx,.doc,.txt,.rtf,.odt,.mobi">
+            <div id="uploadAlert"></div>
+        </div>
+        <div class="feature-grid" style="margin-top:18px">
+            <div class="feature-item"><div class="emoji">🎧</div><div><div class="label">边听边读</div><div class="desc">点击段落即可播放</div></div></div>
+            <div class="feature-item"><div class="emoji">✂️</div><div><div class="label">灵活导出</div><div class="desc">全书/章节/页码自由选</div></div></div>
+            <div class="feature-item"><div class="emoji">🌍</div><div><div class="label">多语言支持</div><div class="desc">中英文多种音色</div></div></div>
+            <div class="feature-item"><div class="emoji">⚡</div><div><div class="label">后台生成</div><div class="desc">长篇异步处理</div></div></div>
+        </div>
+    </div>
+</div>
+
+<div class="main-layout" id="mainLayout" style="display:none">
+
+    <div class="sidebar">
+        <div class="card">
+            <div class="card-body">
+                <label class="reupload-btn"><span>📤</span><span>重新上传其他书籍</span></label>
+                <input type="file" id="reuploadInput" accept=".epub,.pdf,.docx,.doc,.txt,.rtf,.odt,.mobi">
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header"><div class="card-title">📚 书籍信息</div></div>
+            <div class="card-body">
+                <div class="book-meta-row">
+                    <div class="book-cover" id="bookCover">📘</div>
+                    <div><div class="book-title" id="infoTitle">-</div><div class="book-author" id="infoAuthor">-</div></div>
+                </div>
+                <div class="book-stats">
+                    <div class="book-stat"><div class="val" id="infoChapters">-</div><div class="lbl">章节</div></div>
+                    <div class="book-stat"><div class="val" id="infoPages">-</div><div class="lbl">字数</div></div>
+                </div>
+            </div>
+        </div>
+        <div class="card toc-card">
+            <div class="card-header"><div class="card-title">📑 目录</div><span style="font-size:11px;color:var(--text-mut)" id="tocCount"></span></div>
+            <div class="card-body" id="chapterList"></div>
+        </div>
+    </div>
+
+    <div class="reader-section">
+        <div class="player-bar">
+            <button class="player-btn player-btn-play" id="playBtn" title="播放">▶</button>
+            <div class="player-nav">
+                <button class="player-nav-btn" id="prevParaBtn" title="上一段">◀</button>
+                <button class="player-nav-btn" id="nextParaBtn" title="下一段">▶</button>
+            </div>
+            <div class="player-info">
+                <div class="player-chapter" id="playerChapter">选择章节后即可播放</div>
+                <div class="player-sentence" id="playerSentence">—</div>
+                <div class="player-progress"><div class="player-progress-fill" id="playerProgressFill"></div></div>
+            </div>
+            <div class="player-loading" id="playerLoading"><div class="spinner"></div><span>加载中...</span></div>
+        </div>
+        <div class="reader-card">
+            <div class="reader-toolbar">
+                <div class="reader-title" id="readerTitle">—</div>
+                <button class="reader-action-btn" id="fontSizeBtn" title="调整字体">Aa</button>
+            </div>
+            <div class="reader-content" id="readerContent">
+                <div class="reader-placeholder">
+                    <div class="icon">📖</div>
+                    <p>上传 EPUB 后即可在此阅读</p>
+                    <div class="sub">点击左侧目录切换章节，或直接点击段落播放</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="right-panel">
+        <div class="card">
+            <div class="card-header"><div class="card-title">🎤 语音设置</div></div>
+            <div class="card-body">
+                <select class="voice-select" id="voiceSelect"></select>
+                <button class="voice-test-btn" id="testVoiceBtn">
+                    🔊 试听当前声音
+                </button>
+                <div class="option-label">语速</div>
+                <div class="speed-row">
+                    <input type="range" class="speed-range" id="speedRange" min="0.5" max="2" step="0.1" value="1">
+                    <span class="speed-val" id="speedDisplay">1.0x</span>
+                </div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header"><div class="card-title">💾 导出设置</div></div>
+            <div class="card-body">
+                <div class="mode-tabs">
+                    <div class="mode-tab active" data-mode="full" onclick="setMode('full')">全书</div>
+                    <div class="mode-tab" data-mode="chapters" onclick="setMode('chapters')">章节</div>
+                    <div class="mode-tab" data-mode="pages" onclick="setMode('pages')">页码</div>
+                </div>
+                <div class="range-section active" id="section-full">
+                    <div class="export-summary">
+                        <div class="row"><span class="lbl">导出范围</span><span class="val highlight" id="rangeFullDesc">全书</span></div>
+                        <div class="row"><span class="lbl">章节数</span><span class="val" id="rangeChapterCount">-</span></div>
+                        <div class="row"><span class="lbl">文字量</span><span class="val" id="rangeCharCount">-</span></div>
+                        <div class="row"><span class="lbl">预计时长</span><span class="val" id="rangeDuration">-</span></div>
+                    </div>
+                </div>
+                <div class="range-section" id="section-chapters">
+                    <div class="range-row"><label>从</label><select id="fromChapter"></select></div>
+                    <div class="range-row"><label>至</label><select id="toChapter"></select></div>
+                    <div class="export-summary">
+                        <div class="row"><span class="lbl">选中章节</span><span class="val highlight" id="chRangeDesc">-</span></div>
+                        <div class="row"><span class="lbl">预计时长</span><span class="val" id="chDuration">-</span></div>
+                    </div>
+                </div>
+                <div class="range-section" id="section-pages">
+                    <div class="range-row"><label>从</label><input type="number" id="fromPage" value="1" min="1"><label>至</label><input type="number" id="toPage" value="10" min="1"></div>
+                    <div class="export-summary">
+                        <div class="row"><span class="lbl">选中页数</span><span class="val highlight" id="pageRangeDesc">-</span></div>
+                        <div class="row"><span class="lbl">预计时长</span><span class="val" id="pageDuration">-</span></div>
+                    </div>
+                </div>
+                <div id="alertArea"></div>
+                <button class="generate-btn" id="generateBtn" onclick="generateAudio()">
+                    <span>🎧</span><span id="generateBtnText">生成音频</span>
+                </button>
+                <div class="progress-section" id="progressArea">
+                    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+                    <div class="progress-info"><span id="progressText">准备中...</span><span id="progressPct">0%</span></div>
+                </div>
+                <div class="download-hint">📥 音频将下载到浏览器默认文件夹</div>
+            </div>
+        </div>
+        <div class="card" id="historyCard" style="display:none">
+            <div class="card-header"><div class="card-title">📋 导出记录</div></div>
+            <div class="card-body" id="historyList"></div>
+        </div>
+    </div>
+</div>
+
+<script src="/static/app.js?v=4"></script>
+</body>
+</html>
